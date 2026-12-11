@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
-import '../config/env_config.dart';
+import '../../features/about/presentation/about_screen.dart';
 import '../../features/admin/presentation/admin_media_screen.dart';
 import '../../features/admin/presentation/admin_posts_screen.dart';
 import '../../features/admin/presentation/admin_reports_screen.dart';
@@ -21,14 +21,20 @@ import '../../features/blog/presentation/blog_feed_screen.dart';
 import '../../features/blog/presentation/category_tag_posts_screen.dart';
 import '../../features/blog/presentation/my_bookmarks_screen.dart';
 import '../../features/blog/presentation/my_drafts_screen.dart';
+import '../../features/calls/presentation/group_calls_screen.dart';
+import '../../features/calls/presentation/video_calls_screen.dart';
+import '../../features/calls/presentation/voice_calls_screen.dart';
 import '../../features/chat/presentation/chat_conversation_screen.dart';
 import '../../features/chat/presentation/chat_list_screen.dart';
 import '../../features/chat/presentation/create_group_screen.dart';
+import '../../features/communication/presentation/communication_center_screen.dart';
 import '../../features/contacts/presentation/contacts_screen.dart';
 import '../../features/contacts/presentation/user_search_screen.dart';
 import '../../features/home/presentation/home_screen.dart';
+import '../../features/notifications/presentation/notifications_screen.dart';
 import '../../features/profile/presentation/edit_profile_screen.dart';
 import '../../features/profile/presentation/profile_screen.dart';
+import '../config/env_config.dart';
 import '../widgets/app_shell.dart';
 import '../widgets/unconfigured_screen.dart';
 import 'route_names.dart';
@@ -52,7 +58,6 @@ final routerProvider = Provider<GoRouter>((ref) {
           state.uri.path == RouteNames.login ||
           state.uri.path == RouteNames.register;
 
-      // Unauthenticated users are redirected directly to login
       if (!isLoggedIn) {
         if (!isAuthRoute) {
           return RouteNames.login;
@@ -60,7 +65,6 @@ final routerProvider = Provider<GoRouter>((ref) {
         return null;
       }
 
-      // Authenticated users visiting login/register go to Home
       if (isAuthRoute) {
         return RouteNames.home;
       }
@@ -84,12 +88,44 @@ final routerProvider = Provider<GoRouter>((ref) {
             builder: (context, state) => const ChatListScreen(),
           ),
           GoRoute(
+            path: RouteNames.communication,
+            builder: (context, state) => const CommunicationCenterScreen(),
+          ),
+          GoRoute(
+            path: RouteNames.notifications,
+            builder: (context, state) => const NotificationsScreen(),
+          ),
+          GoRoute(
+            path: RouteNames.voiceCalls,
+            builder: (context, state) => VoiceCallsScreen(
+              initialCallId: state.uri.queryParameters['callId'],
+              initialPeerId: state.uri.queryParameters['peerId'],
+            ),
+          ),
+          GoRoute(
+            path: RouteNames.videoCalls,
+            builder: (context, state) => VideoCallsScreen(
+              initialCallId: state.uri.queryParameters['callId'],
+              initialPeerId: state.uri.queryParameters['peerId'],
+            ),
+          ),
+          GoRoute(
+            path: RouteNames.groupCalls,
+            builder: (context, state) => GroupCallsScreen(
+              initialCallId: state.uri.queryParameters['callId'],
+            ),
+          ),
+          GoRoute(
             path: RouteNames.contacts,
             builder: (context, state) => const ContactsScreen(),
           ),
           GoRoute(
             path: RouteNames.profile,
             builder: (context, state) => const ProfileScreen(),
+          ),
+          GoRoute(
+            path: RouteNames.about,
+            builder: (context, state) => const AboutScreen(),
           ),
           GoRoute(
             path: RouteNames.admin,

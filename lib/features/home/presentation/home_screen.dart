@@ -1,12 +1,17 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:intl/intl.dart';
 
 import '../../../core/router/route_names.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../blog/data/blog_repository.dart';
 import '../../blog/models/blog_post.dart';
 import '../../chat/data/chat_repository.dart';
+import '../../chat/data/presence_service.dart';
+import '../../chat/presentation/chat_conversation_screen.dart';
 import '../../profile/data/profile_repository.dart';
 
 class HomeScreen extends ConsumerStatefulWidget {
@@ -697,13 +702,30 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
   // RIGHT MESSAGES & STORIES QUICK CHAT PANEL (Matches design.html)
   // ---------------------------------------------------------------------------
   Widget _buildRightMessagesPanel(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final convs = ref.watch(conversationsListProvider).valueOrNull ?? [];
+    final users = ref.watch(allUsersProvider).valueOrNull ?? [];
+    final presenceMap = ref.watch(presenceMapProvider).valueOrNull ?? {};
+    final myId = ref.watch(chatRepositoryProvider).currentUserId ?? '';
+    final activeConv = convs.isNotEmpty ? convs.first : null;
+    final activeMessages = activeConv != null
+        ? (ref.watch(chatMessagesStreamProvider(activeConv.id)).valueOrNull ??
+              [])
+        : [];
+    final recentMessages = activeMessages.length > 3
+        ? activeMessages.sublist(activeMessages.length - 3)
+        : activeMessages;
+    final activeOnline =
+        activeConv?.otherUserId != null &&
+        (presenceMap[activeConv!.otherUserId]?.isOnline ?? false);
+
     return Container(
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: isDark ? AppColors.darkSurface : Colors.white,
         borderRadius: BorderRadius.circular(24),
         boxShadow: [
           BoxShadow(
-            color: Colors.black.withOpacity(0.05),
+            color: Colors.black.withValues(alpha: 0.05),
             blurRadius: 16,
             offset: const Offset(0, 4),
           ),
@@ -713,15 +735,16 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          // 1. Header: "Messages" & Search Icon
           Row(
             children: [
-              const Text(
+              Text(
                 'Messages',
                 style: TextStyle(
                   fontSize: 18,
                   fontWeight: FontWeight.w900,
-                  color: Color(0xFF0F2620),
+                  color: isDark
+                      ? AppColors.darkTextPrimary
+                      : const Color(0xFF0F2620),
                 ),
               ),
               const Spacer(),
@@ -736,7 +759,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                     shape: BoxShape.circle,
                   ),
                   child: const Icon(
-                    Icons.search,
+                    Icons.open_in_new_rounded,
                     size: 18,
                     color: Color(0xFF0F2620),
                   ),
@@ -745,242 +768,251 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
             ],
           ),
           const SizedBox(height: 16),
-
-          // 2. Horizontal Story / Online Contacts
-          SingleChildScrollView(
-            scrollDirection: Axis.horizontal,
-            child: Row(
-              children: [
-                _buildContactStory(
-                  initials: 'AH',
-                  name: 'Amina',
-                  bgColor: const Color(0xFFC5E0D5),
-                  isOnline: true,
-                ),
-                const SizedBox(width: 14),
-                _buildContactStory(
-                  initials: 'BA',
-                  name: 'Bilal',
-                  bgColor: const Color(0xFFFCE2A6),
-                  isOnline: true,
-                ),
-                const SizedBox(width: 14),
-                _buildContactStory(
-                  initials: 'HT',
-                  name: 'Hana',
-                  bgColor: const Color(0xFFFAD5D0),
-                  isOnline: false,
-                ),
-                const SizedBox(width: 14),
-                _buildContactStory(
-                  initials: 'YM',
-                  name: 'Yusuf',
-                  bgColor: const Color(0xFFDFDBF5),
-                  isOnline: true,
-                ),
-                const SizedBox(width: 14),
-                _buildContactStory(
-                  initials: 'SK',
-                  name: 'Sara',
-                  bgColor: const Color(0xFFC5E5E2),
-                  isOnline: false,
-                ),
-              ],
+          if (users.isEmpty)
+            const Text(
+              'No registered contacts yet.',
+              style: TextStyle(fontSize: 12, color: Color(0xFF8BA097)),
+            )
+          else
+            SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              child: Row(
+                children: users.take(8).map((u) {
+                  final initials = u.displayName.trim().isNotEmpty
+                      ? u.displayName
+                            .trim()
+                            .split(RegExp(r'\s+'))
+                            .take(2)
+                            .map((p) => p[0].toUpperCase())
+                            .join()
+                      : 'U';
+                  final isOnline = presenceMap[u.id]?.isOnline ?? false;
+                  return Padding(
+                    padding: const EdgeInsets.only(right: 14),
+                    child: _buildContactStory(
+                      initials: initials,
+                      name: u.displayName.split(' ').first,
+                      bgColor: const Color(0xFFC5E0D5),
+                      isOnline: isOnline,
+                      onTap: () async {
+                        final cid = await ref
+                            .read(chatRepositoryProvider)
+                            .startDirectChat(u.id);
+                        if (cid != null && context.mounted) {
+                          unawaited(context.push('/chat/$cid'));
+                        }
+                      },
+                    ),
+                  );
+                }).toList(),
+              ),
             ),
-          ),
           const SizedBox(height: 18),
-
-          // 3. Active Chat Header (Amina Hassen - Online now)
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-            decoration: BoxDecoration(
-              color: AppColors.mintContainer,
-              borderRadius: BorderRadius.circular(14),
-            ),
-            child: const Row(
-              children: [
-                CircleAvatar(
-                  radius: 17,
-                  backgroundColor: Color(0xFFB4D8CA),
-                  child: Text(
-                    'AH',
-                    style: TextStyle(
-                      fontSize: 12,
-                      fontWeight: FontWeight.bold,
-                      color: Color(0xFF0B3B32),
+          if (activeConv == null)
+            Container(
+              padding: const EdgeInsets.all(16),
+              decoration: BoxDecoration(
+                color: AppColors.mintContainer,
+                borderRadius: BorderRadius.circular(14),
+              ),
+              child: Row(
+                children: [
+                  const Expanded(
+                    child: Text(
+                      'Start a private or group conversation from Chat.',
+                      style: TextStyle(fontSize: 13, color: Color(0xFF0B3B32)),
                     ),
                   ),
+                  TextButton(
+                    onPressed: () => context.go(RouteNames.chat),
+                    child: const Text('Open Chat'),
+                  ),
+                ],
+              ),
+            )
+          else ...[
+            InkWell(
+              onTap: () => context.push('/chat/${activeConv.id}'),
+              borderRadius: BorderRadius.circular(14),
+              child: Container(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 12,
+                  vertical: 8,
                 ),
-                SizedBox(width: 10),
-                Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
+                decoration: BoxDecoration(
+                  color: AppColors.mintContainer,
+                  borderRadius: BorderRadius.circular(14),
+                ),
+                child: Row(
                   children: [
-                    Text(
-                      'Amina Hassen',
-                      style: TextStyle(
-                        fontWeight: FontWeight.bold,
-                        fontSize: 13.5,
-                        color: Color(0xFF0B3B32),
+                    CircleAvatar(
+                      radius: 17,
+                      backgroundColor: const Color(0xFFB4D8CA),
+                      child: Text(
+                        activeConv.title.isNotEmpty
+                            ? activeConv.title[0].toUpperCase()
+                            : 'C',
+                        style: const TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.bold,
+                          color: Color(0xFF0B3B32),
+                        ),
                       ),
                     ),
-                    Row(
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            activeConv.title,
+                            style: const TextStyle(
+                              fontWeight: FontWeight.bold,
+                              fontSize: 13.5,
+                              color: Color(0xFF0B3B32),
+                            ),
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                          Text(
+                            activeConv.isGroup
+                                ? 'Group conversation'
+                                : (activeOnline ? 'Online now' : 'Offline'),
+                            style: TextStyle(
+                              fontSize: 11,
+                              color: activeOnline
+                                  ? const Color(0xFF0B7D64)
+                                  : const Color(0xFF5A7067),
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+            const SizedBox(height: 14),
+            if (recentMessages.isEmpty)
+              const Padding(
+                padding: EdgeInsets.symmetric(vertical: 12),
+                child: Text(
+                  'No messages yet. Say hello below!',
+                  style: TextStyle(fontSize: 12.5, color: Color(0xFF6B8A7E)),
+                ),
+              )
+            else
+              ...recentMessages.map((msg) {
+                final isMe = msg.senderId == myId;
+                return Align(
+                  alignment: isMe
+                      ? Alignment.centerRight
+                      : Alignment.centerLeft,
+                  child: Container(
+                    margin: const EdgeInsets.only(bottom: 8),
+                    constraints: const BoxConstraints(maxWidth: 240),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 14,
+                      vertical: 10,
+                    ),
+                    decoration: BoxDecoration(
+                      color: isMe ? AppColors.primary : const Color(0xFFF6F8F7),
+                      borderRadius: BorderRadius.circular(16),
+                      border: isMe
+                          ? null
+                          : Border.all(color: const Color(0xFFE2EBE6)),
+                    ),
+                    child: Column(
+                      crossAxisAlignment: isMe
+                          ? CrossAxisAlignment.end
+                          : CrossAxisAlignment.start,
                       children: [
                         Text(
-                          'Online now',
+                          msg.body.isNotEmpty
+                              ? msg.body
+                              : (msg.attachmentName ?? msg.type),
                           style: TextStyle(
-                            fontSize: 11,
-                            color: Color(0xFF0B7D64),
-                            fontWeight: FontWeight.w600,
+                            fontSize: 13,
+                            color: isMe
+                                ? Colors.white
+                                : const Color(0xFF0F2620),
+                          ),
+                        ),
+                        const SizedBox(height: 4),
+                        Text(
+                          DateFormat.jm().format(msg.createdAt.toLocal()),
+                          style: TextStyle(
+                            fontSize: 9.5,
+                            color: isMe
+                                ? const Color(0xFFA3C6B9)
+                                : const Color(0xFF8BA097),
                           ),
                         ),
                       ],
                     ),
-                  ],
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(height: 16),
-
-          // 4. Chat Messages Thread Preview
-          Center(
-            child: Container(
-              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 3),
-              decoration: BoxDecoration(
-                color: const Color(0xFFE2EBE6),
-                borderRadius: BorderRadius.circular(10),
-              ),
-              child: const Text(
-                'Today',
-                style: TextStyle(fontSize: 10.5, color: Color(0xFF6B8A7E)),
-              ),
-            ),
-          ),
-          const SizedBox(height: 12),
-
-          // Inbound Message (White bubble)
-          Align(
-            alignment: Alignment.centerLeft,
-            child: Container(
-              constraints: const BoxConstraints(maxWidth: 240),
-              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-              decoration: BoxDecoration(
-                color: const Color(0xFFF6F8F7),
-                borderRadius: BorderRadius.circular(16),
-                border: Border.all(color: const Color(0xFFE2EBE6)),
-              ),
-              child: const Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    'Did you read my irrigation article yet?',
-                    style: TextStyle(fontSize: 13, color: Color(0xFF0F2620)),
                   ),
-                  SizedBox(height: 4),
-                  Text(
-                    '2:41 PM',
-                    style: TextStyle(fontSize: 9.5, color: Color(0xFF8BA097)),
-                  ),
-                ],
-              ),
-            ),
-          ),
-          const SizedBox(height: 10),
-
-          // Outbound Message (Deep Forest Green bubble)
-          Align(
-            alignment: Alignment.centerRight,
-            child: Container(
-              constraints: const BoxConstraints(maxWidth: 240),
-              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-              decoration: BoxDecoration(
-                color: AppColors.primary,
-                borderRadius: BorderRadius.circular(16),
-              ),
-              child: const Column(
-                crossAxisAlignment: CrossAxisAlignment.end,
-                children: [
-                  Text(
-                    'Yes, the cost table is very useful. Sharing it with the farmers\' group.',
-                    style: TextStyle(fontSize: 13, color: Colors.white),
-                  ),
-                  SizedBox(height: 4),
-                  Text(
-                    '2:43 PM',
-                    style: TextStyle(fontSize: 9.5, color: Color(0xFFA3C6B9)),
-                  ),
-                ],
-              ),
-            ),
-          ),
-          const SizedBox(height: 20),
-
-          // 5. Bottom Message Input Bar
-          Row(
-            children: [
-              IconButton(
-                visualDensity: VisualDensity.compact,
-                icon: const Icon(
-                  Icons.attach_file_rounded,
-                  color: Color(0xFF6B8A7E),
-                  size: 20,
-                ),
-                onPressed: () {},
-              ),
-              Expanded(
-                child: Container(
-                  height: 40,
-                  decoration: BoxDecoration(
-                    color: const Color(0xFFF3F7F5),
-                    borderRadius: BorderRadius.circular(20),
-                    border: Border.all(color: const Color(0xFFDEE7E3)),
-                  ),
-                  padding: const EdgeInsets.symmetric(horizontal: 14),
-                  child: TextField(
-                    controller: _quickChatController,
-                    decoration: const InputDecoration(
-                      hintText: 'Write a message...',
-                      hintStyle: TextStyle(
-                        fontSize: 12.5,
-                        color: Color(0xFF8BA097),
+                );
+              }),
+            const SizedBox(height: 14),
+            Row(
+              children: [
+                Expanded(
+                  child: Container(
+                    height: 40,
+                    decoration: BoxDecoration(
+                      color: const Color(0xFFF3F7F5),
+                      borderRadius: BorderRadius.circular(20),
+                      border: Border.all(color: const Color(0xFFDEE7E3)),
+                    ),
+                    padding: const EdgeInsets.symmetric(horizontal: 14),
+                    child: TextField(
+                      controller: _quickChatController,
+                      decoration: const InputDecoration(
+                        hintText: 'Write a message...',
+                        hintStyle: TextStyle(
+                          fontSize: 12.5,
+                          color: Color(0xFF8BA097),
+                        ),
+                        border: InputBorder.none,
+                        enabledBorder: InputBorder.none,
+                        focusedBorder: InputBorder.none,
+                        contentPadding: EdgeInsets.only(bottom: 10),
                       ),
-                      border: InputBorder.none,
-                      enabledBorder: InputBorder.none,
-                      focusedBorder: InputBorder.none,
-                      contentPadding: EdgeInsets.only(bottom: 10),
                     ),
                   ),
                 ),
-              ),
-              const SizedBox(width: 8),
-              Container(
-                width: 38,
-                height: 38,
-                decoration: const BoxDecoration(
-                  color: AppColors.accentAmber,
-                  shape: BoxShape.circle,
-                ),
-                child: IconButton(
-                  padding: EdgeInsets.zero,
-                  icon: const Icon(
-                    Icons.send_rounded,
-                    color: Colors.black,
-                    size: 18,
+                const SizedBox(width: 8),
+                Container(
+                  width: 38,
+                  height: 38,
+                  decoration: const BoxDecoration(
+                    color: AppColors.accentAmber,
+                    shape: BoxShape.circle,
                   ),
-                  onPressed: () {
-                    _quickChatController.clear();
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      const SnackBar(
-                        content: Text('Message sent! Opening chat...'),
-                        duration: Duration(seconds: 1),
-                      ),
-                    );
-                    context.go(RouteNames.chat);
-                  },
+                  child: IconButton(
+                    padding: EdgeInsets.zero,
+                    icon: const Icon(
+                      Icons.send_rounded,
+                      color: Colors.black,
+                      size: 18,
+                    ),
+                    onPressed: () async {
+                      final text = _quickChatController.text.trim();
+                      if (text.isEmpty) return;
+                      _quickChatController.clear();
+                      await ref
+                          .read(chatRepositoryProvider)
+                          .sendMessage(
+                            conversationId: activeConv.id,
+                            body: text,
+                          );
+                      ref.invalidate(chatMessagesStreamProvider(activeConv.id));
+                    },
+                  ),
                 ),
-              ),
-            ],
-          ),
+              ],
+            ),
+          ],
         ],
       ),
     );
@@ -991,9 +1023,10 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     required String name,
     required Color bgColor,
     required bool isOnline,
+    required VoidCallback onTap,
   }) {
     return InkWell(
-      onTap: () => context.go(RouteNames.chat),
+      onTap: onTap,
       borderRadius: BorderRadius.circular(24),
       child: Column(
         children: [

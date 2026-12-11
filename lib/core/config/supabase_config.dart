@@ -14,10 +14,12 @@ bool get isSupabaseInitialized => _isSupabaseInitialized;
 /// If credentials are missing, it does not crash so developers can see the
 /// setup guidance screen.
 Future<void> initSupabase() async {
+  await EnvConfig.loadDotEnvFallback();
+
   if (!EnvConfig.isConfigured) {
     debugPrint(
       '⚠️ [SupabaseConfig] SUPABASE_URL or SUPABASE_ANON_KEY not set. '
-      'Run with --dart-define-from-file=env.json to connect to Supabase.',
+      'Run with --dart-define-from-file=.env to connect to Supabase.',
     );
     _isSupabaseInitialized = false;
     return;

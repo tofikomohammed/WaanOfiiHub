@@ -49,6 +49,14 @@
 	</dict>
 	<key>UIApplicationSupportsIndirectInputEvents</key>
 	<true/>
+	<key>NSCameraUsageDescription</key>
+	<string>WAAN-OFIIHUB needs camera access for video calls and photo sharing.</string>
+	<key>NSMicrophoneUsageDescription</key>
+	<string>WAAN-OFIIHUB needs microphone access for voice messages and calls.</string>
+	<key>NSPhotoLibraryUsageDescription</key>
+	<string>WAAN-OFIIHUB needs photo library access to share images and media.</string>
+	<key>NSContactsUsageDescription</key>
+	<string>WAAN-OFIIHUB optionally matches contacts on the platform.</string>
 	<key>UILaunchStoryboardName</key>
 	<string>LaunchScreen</string>
 	<key>UIMainStoryboardFile</key>

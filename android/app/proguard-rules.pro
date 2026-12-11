@@ -1,0 +1,11 @@
+-keep class io.flutter.** { *; }
+-keep class com.cloudwebrtc.webrtc.** { *; }
+-keep class org.webrtc.** { *; }
+-dontwarn org.webrtc.**
+-keep class com.ryanheise.** { *; }
+-keep class com.llfbandit.record.** { *; }
+-keep class com.mr.flutter.plugin.filepicker.** { *; }
+-dontwarn java.lang.invoke.**
+-dontwarn com.google.android.play.core.splitcompat.**
+-dontwarn com.google.android.play.core.splitinstall.**
+-dontwarn com.google.android.play.core.tasks.**
